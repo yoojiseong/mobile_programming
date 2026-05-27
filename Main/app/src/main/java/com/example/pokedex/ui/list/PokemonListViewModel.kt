@@ -17,6 +17,24 @@ import okhttp3.MediaType.Companion.toMediaType
 import retrofit2.Retrofit
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
 
+enum class SortKey(val label: String, val selector: (Pokemon) -> Int) {
+    ID("번호순",       { it.id }),
+    HP("HP순",         { it.stats.hp }),
+    ATTACK("공격순",   { it.stats.attack }),
+    DEFENSE("방어순",  { it.stats.defense }),
+    SP_ATK("특수공격순", { it.stats.specialAttack }),
+    SP_DEF("특수방어순", { it.stats.specialDefense }),
+    SPEED("스피드순",  { it.stats.speed }),
+    TOTAL("총합순",    { it.stats.total })
+}
+
+data class CompareAndSortState(
+    val flippedId: Int?,
+    val isCompareMode: Boolean,
+    val compareSlots: List<Pokemon>,
+    val sortKey: SortKey
+)
+
 data class ListUiState(
     val all: List<Pokemon> = emptyList(),
     val query: String = "",
@@ -27,8 +45,27 @@ data class ListUiState(
     val isPaginating: Boolean = false,
     val flippedId: Int? = null,
     val isCompareMode: Boolean = false,
-    val compareSlots: List<Pokemon> = emptyList()
-)
+    val compareSlots: List<Pokemon> = emptyList(),
+    val sortKey: SortKey = SortKey.ID
+) {
+    val filtered: List<Pokemon>
+        get() = all.filter { pokemon ->
+            val matchesQuery = if (query.isBlank()) true else {
+                pokemon.name.contains(query, ignoreCase = true) ||
+                pokemon.id.toString().contains(query)
+            }
+            val matchesType = if (selectedType == null) true else {
+                pokemon.types.contains(selectedType)
+            }
+            matchesQuery && matchesType
+        }
+
+    val sorted: List<Pokemon>
+        get() = filtered.let { list ->
+            if (sortKey == SortKey.ID) list.sortedBy { it.id }
+            else list.sortedByDescending { sortKey.selector(it) }
+        }
+}
 
 class PokemonListViewModel : ViewModel() {
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
@@ -48,6 +85,7 @@ class PokemonListViewModel : ViewModel() {
     private val _flippedId = MutableStateFlow<Int?>(null)
     private val _isCompareMode = MutableStateFlow(false)
     private val _compareSlots = MutableStateFlow<List<Pokemon>>(emptyList())
+    private val _sortKey = MutableStateFlow(SortKey.ID)
     
     private var currentOffset = 0
     private val limit = 20
@@ -60,16 +98,16 @@ class PokemonListViewModel : ViewModel() {
         combine(_selectedPokemon, _isLoading, _isOnline, _isPaginating) { selectedPokemon, isLoading, isOnline, isPaginating ->
             listOf(selectedPokemon, isLoading, isOnline, isPaginating)
         },
-        combine(_flippedId, _isCompareMode, _compareSlots) { flippedId, isCompareMode, compareSlots ->
-            Triple(flippedId, isCompareMode, compareSlots)
+        combine(_flippedId, _isCompareMode, _compareSlots, _sortKey) { flippedId, isCompareMode, compareSlots, sortKey ->
+            CompareAndSortState(flippedId, isCompareMode, compareSlots, sortKey)
         }
-    ) { triple1, list, triple2 ->
+    ) { triple1, list, compareAndSort ->
         val (all, query, selectedType) = triple1
         val selectedPokemon = list[0] as Pokemon?
         val isLoading = list[1] as Boolean
         val isOnline = list[2] as Boolean
         val isPaginating = list[3] as Boolean
-        val (flippedId, isCompareMode, compareSlots) = triple2
+        val (flippedId, isCompareMode, compareSlots, sortKey) = compareAndSort
         
         ListUiState(
             all = all,
@@ -81,7 +119,8 @@ class PokemonListViewModel : ViewModel() {
             isPaginating = isPaginating,
             flippedId = flippedId,
             isCompareMode = isCompareMode,
-            compareSlots = compareSlots
+            compareSlots = compareSlots,
+            sortKey = sortKey
         )
     }.stateIn(
         scope = viewModelScope,
@@ -168,5 +207,9 @@ class PokemonListViewModel : ViewModel() {
 
     fun clearCompare() {
         _compareSlots.value = emptyList()
+    }
+
+    fun setSortKey(key: SortKey) {
+        _sortKey.value = key
     }
 }
