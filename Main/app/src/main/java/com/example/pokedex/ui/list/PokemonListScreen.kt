@@ -5,13 +5,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,7 +49,7 @@ fun PokemonListScreen(
     LaunchedEffect(listState) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
             .collect { lastIndex ->
-                val totalItems = uiState.all.size
+                val totalItems = uiState.sorted.size
                 if (lastIndex != null && totalItems > 0 && lastIndex >= totalItems - 5) {
                     viewModel.loadMore()
                 }
@@ -71,17 +68,6 @@ fun PokemonListScreen(
     val backgroundBrush = Brush.verticalGradient(
         colors = listOf(startColor, endColor)
     )
-
-    val filteredPokemons = uiState.all.filter { pokemon ->
-        val matchesQuery = if (uiState.query.isBlank()) true else {
-            pokemon.name.contains(uiState.query, ignoreCase = true) ||
-            pokemon.id.toString().contains(uiState.query)
-        }
-        val matchesType = if (uiState.selectedType == null) true else {
-            pokemon.types.contains(uiState.selectedType)
-        }
-        matchesQuery && matchesType
-    }
 
     Scaffold(
         topBar = {
@@ -151,6 +137,53 @@ fun PokemonListScreen(
                     onTypeSelect = viewModel::onTypeSelect
                 )
 
+                var expanded by remember { mutableStateOf(false) }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ExposedDropdownMenuBox(
+                        expanded = expanded,
+                        onExpandedChange = { expanded = it }
+                    ) {
+                        OutlinedTextField(
+                            value = uiState.sortKey.label,
+                            onValueChange = {},
+                            readOnly = true,
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                            modifier = Modifier
+                                .menuAnchor()
+                                .width(160.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                            ),
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
+                        )
+                        ExposedDropdownMenu(
+                            expanded = expanded,
+                            onDismissRequest = { expanded = false }
+                        ) {
+                            SortKey.entries.forEach { key ->
+                                DropdownMenuItem(
+                                    text = { Text(key.label) },
+                                    onClick = {
+                                        viewModel.setSortKey(key)
+                                        expanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
                 if (uiState.isLoading) {
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(160.dp),
@@ -171,14 +204,20 @@ fun PokemonListScreen(
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        items(filteredPokemons, key = { it.id }) { pokemon ->
+                        itemsIndexed(
+                            items = uiState.sorted,
+                            key = { _, pokemon -> pokemon.id }
+                        ) { index, pokemon ->
                             PokemonCard(
                                 pokemon = pokemon,
                                 isFlipped = uiState.flippedId == pokemon.id,
                                 isSelectedForCompare = uiState.compareSlots.contains(pokemon),
+                                sortKey = uiState.sortKey,
+                                rank = if (uiState.sortKey != SortKey.ID) index + 1 else null,
                                 onClick = {
                                     viewModel.onPokemonClick(pokemon)
-                                }
+                                },
+                                modifier = Modifier.animateItem()
                             )
                         }
                         if (uiState.isPaginating) {

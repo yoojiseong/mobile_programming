@@ -32,6 +32,7 @@ import com.example.pokedex.data.model.Pokemon
 import com.example.pokedex.ui.components.TypeChip
 import com.example.pokedex.ui.detail.components.StatBar
 import com.example.pokedex.ui.theme.LocalIsDark
+import com.example.pokedex.ui.list.SortKey
 
 @Composable
 fun PokemonCard(
@@ -39,6 +40,8 @@ fun PokemonCard(
     onClick: () -> Unit,
     isFlipped: Boolean = false,
     isSelectedForCompare: Boolean = false,
+    sortKey: SortKey = SortKey.ID,
+    rank: Int? = null,
     modifier: Modifier = Modifier
 ) {
     var isPressed by remember { mutableStateOf(false) }
@@ -109,18 +112,34 @@ fun PokemonCard(
             color = surfaceColor
         ) {
             if (rotation <= 90f) {
-                CardFront(pokemon = pokemon, textColor = textColor)
+                CardFront(pokemon = pokemon, textColor = textColor, sortKey = sortKey)
             } else {
                 Box(Modifier.graphicsLayer { rotationY = 180f }) {
                     CardBack(pokemon = pokemon, textColor = textColor)
                 }
             }
         }
+
+        if (rank in 1..3) {
+            val emoji = when (rank) {
+                1 -> "👑"
+                2 -> "🥈"
+                3 -> "🥉"
+                else -> ""
+            }
+            Text(
+                text = emoji,
+                fontSize = 20.sp,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(12.dp)
+            )
+        }
     }
 }
 
 @Composable
-fun CardFront(pokemon: Pokemon, textColor: Color) {
+fun CardFront(pokemon: Pokemon, textColor: Color, sortKey: SortKey) {
     Column(
         modifier = Modifier.padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -161,6 +180,16 @@ fun CardFront(pokemon: Pokemon, textColor: Color) {
             pokemon.types.forEach { type ->
                 TypeChip(type = type)
             }
+        }
+
+        if (sortKey != SortKey.ID) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "${sortKey.label.removeSuffix("순")}: ${sortKey.selector(pokemon)}",
+                color = textColor.copy(alpha = 0.8f),
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp
+            )
         }
     }
 }
